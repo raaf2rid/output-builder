@@ -1,0 +1,385 @@
+<div class="app">
+  <header class="topbar">
+    <img
+      class="logo-img"
+      src="https://www.meshid.com/hs-fs/hubfs/MESH%20ID%20LOGO-01(1).png?width=261&height=68&name=MESH%20ID%20LOGO-01(1).png"
+      alt="Mesh ID logo"
+    />
+    <div class="titles center">
+      <div class="eyebrow">DOCUMENT BUILDER</div>
+      <div class="title">Create output document</div>
+    </div>
+    <div class="actions">
+      <label class="btn primary">
+        <input type="file" accept=".pdf,image/*" hidden (change)="onFileChange($event)" />
+        Upload document
+      </label>
+      <button class="btn ghost" type="button" (click)="loadSample()">Load sample</button>
+    </div>
+  </header>
+
+  <div class="toast" *ngIf="toastMessage" [ngClass]="toastType">
+    {{ toastMessage }}
+  </div>
+
+  <div class="page">
+    <section class="content">
+      <div class="workspace-3col">
+        <div class="card viewer-card">
+          <div *ngIf="manualAvailable" class="manual-hint">
+            <span *ngIf="!manualMode">No PDF form fields detected.</span>
+            <span *ngIf="manualMode">Drawing enabled for manual regions.</span>
+            <div class="manual-actions">
+              <button class="btn small" type="button" (click)="detectSuggestionsAllPages()">
+                Detect lines, checkboxes & tables
+              </button>
+              <button class="btn small ghost" type="button" (click)="toggleManualMode()">
+                {{ manualMode ? 'Disable drawing' : 'Enable drawing' }}
+              </button>
+            </div>
+          </div>
+          <div class="viewer-toolbar card-header">
+            <div class="toolbar-group">
+              <button class="btn icon" type="button" title="Previous page" (click)="prevPage()" [disabled]="!pdf">
+                &lt;
+              </button>
+              <span class="label">Page</span>
+              <div class="custom-select compact page-select" [class.open]="pageDropdownOpen">
+                <button
+                  class="select-trigger"
+                  type="button"
+                  (click)="togglePageDropdown()"
+                  [disabled]="!pdf"
+                  aria-label="Go to page"
+                >
+                  {{ pageNumber }}
+                </button>
+                <div class="options" *ngIf="pageDropdownOpen">
+                  <button
+                    type="button"
+                    *ngFor="let page of pageOptions"
+                    (click)="onPageSelect(page)"
+                    [class.active]="page === pageNumber"
+                  >
+                    {{ page }}
+                  </button>
+                </div>
+              </div>
+              <span class="label">/ {{ pdf?.numPages || 1 }}</span>
+              <button class="btn icon" type="button" title="Next page" (click)="nextPage()" [disabled]="!pdf">
+                &gt;
+              </button>
+            </div>
+            <div class="toolbar-group">
+              <button class="btn icon" type="button" title="Zoom out" (click)="zoomOut()" [disabled]="!pdf">-</button>
+              <span class="label">Zoom <span>{{ zoomLabel }}</span></span>
+              <button class="btn icon" type="button" title="Zoom in" (click)="zoomIn()" [disabled]="!pdf">+</button>
+            </div>
+          </div>
+          <div
+            class="canvas-shell"
+            id="canvasShell"
+            #canvasShell
+            (mousedown)="onStageMouseDown($event)"
+            (mousemove)="onStageMouseMove($event)"
+            (mouseup)="onStageMouseUp()"
+          >
+            <div class="canvas-stage" [style.width.px]="canvasWidth" [style.height.px]="canvasHeight">
+              <canvas #pdfCanvas (click)="onCanvasClick($event)"></canvas>
+              <div
+                class="overlay"
+                #overlay
+                (click)="onOverlayClick($event)"
+                (mousemove)="onOverlayMouseMove($event)"
+                [style.cursor]="overlayCursor"
+              >
+                <div
+                  *ngIf="headerRegion"
+                  class="header-box sandbox-box"
+                  [style.left.px]="0"
+                  [style.top.px]="0"
+                  [style.width.px]="canvasWidth"
+                  [style.height.px]="headerRegion.height * scale"
+                >
+                  <span class="sandbox-label">Header</span>
+                  <div
+                    class="resize-handle"
+                    [style.bottom.px]="-6"
+                    [style.left.px]="0"
+                    [style.width.px]="canvasWidth"
+                    (mousedown)="startResize('header', $event)"
+                  ></div>
+                  <button class="overlay-remove" type="button" (click)="$event.stopPropagation(); clearHeader()">
+                    x
+                  </button>
+                </div>
+                <div
+                  *ngIf="fullPageSelected"
+                  class="fullpage-box sandbox-box"
+                  [style.left.px]="0"
+                  [style.top.px]="headerRegion ? headerRegion.height * scale : 0"
+                  [style.width.px]="canvasWidth"
+                  [style.height.px]="canvasHeight - (headerRegion ? headerRegion.height * scale : 0) - (footerRegion ? footerRegion.height * scale : 0)"
+                  style="pointer-events:auto;"
+                >
+                  <span class="sandbox-label">Whole page</span>
+                  <button class="overlay-remove" type="button" (click)="$event.stopPropagation(); clearFullPage()">
+                    x
+                  </button>
+                </div>
+                <div
+                  *ngIf="footerRegion"
+                  class="footer-box sandbox-box"
+                  [style.left.px]="0"
+                  [style.top.px]="canvasHeight - footerRegion.height * scale"
+                  [style.width.px]="canvasWidth"
+                  [style.height.px]="footerRegion.height * scale"
+                >
+                  <span class="sandbox-label">Footer</span>
+                  <div
+                    class="resize-handle"
+                    [style.top.px]="-6"
+                    [style.left.px]="0"
+                    [style.width.px]="canvasWidth"
+                    (mousedown)="startResize('footer', $event)"
+                  ></div>
+                  <button class="overlay-remove" type="button" (click)="$event.stopPropagation(); clearFooter()">
+                    x
+                  </button>
+                </div>
+                <div
+                  *ngFor="let section of currentSections"
+              class="sandbox-box"
+              [ngClass]="section.mode"
+              [style.left.px]="section.bbox.x * scale"
+              [style.top.px]="section.bbox.y * scale"
+              [style.width.px]="section.bbox.width * scale"
+              [style.height.px]="section.bbox.height * scale"
+              (mousedown)="startSectionDrag(section.id, 'move', $event)"
+            >
+              <span class="sandbox-label">{{ section.name }}</span>
+              <button
+                class="overlay-remove"
+                type="button"
+                (click)="$event.stopPropagation(); removeSection(section.id)"
+              >
+                x
+              </button>
+              <div
+                class="resize-handle"
+                [style.top.px]="-6"
+                [style.left.px]="0"
+                [style.width.px]="section.bbox.width * scale"
+                (mousedown)="startSectionDrag(section.id, 'resize-top', $event)"
+              ></div>
+              <div
+                class="resize-handle"
+                [style.bottom.px]="-6"
+                [style.left.px]="0"
+                [style.width.px]="section.bbox.width * scale"
+                (mousedown)="startSectionDrag(section.id, 'resize-bottom', $event)"
+              ></div>
+                </div>
+                <div
+                  *ngFor="let box of optionMappedBoxes"
+                  class="option-highlight"
+                  [style.left.px]="box.left"
+                  [style.top.px]="box.top"
+                  [style.width.px]="box.width"
+                  [style.height.px]="box.height"
+                ></div>
+                <div
+                  *ngFor="let box of mappingBoxes"
+                  class="mapping-box"
+                  [ngClass]="{ 'option-box': box.kind === 'option' }"
+                  [style.left.px]="box.left"
+                  [style.top.px]="box.top"
+                  [style.width.px]="box.width"
+                  [style.height.px]="box.height"
+                >
+                  <div
+                    class="mapping-label"
+                    [ngClass]="{ 'option-label': box.kind === 'option' }"
+                    [style.width.px]="box.labelWidth"
+                    [style.height.px]="box.labelHeight"
+                  >
+                    <span class="mapping-label-text" [style.maxWidth.px]="box.maxWidth">{{ box.text }}</span>
+                    <span class="mapping-label-remove">x</span>
+                  </div>
+                </div>
+                <div
+                  *ngIf="selectionBox"
+                  class="highlight"
+                  [style.left.px]="selectionBox.left"
+                  [style.top.px]="selectionBox.top"
+                  [style.width.px]="selectionBox.width"
+                  [style.height.px]="selectionBox.height"
+                ></div>
+                <div
+                  *ngIf="dragRect"
+                  class="drag-rect"
+                  [style.left.px]="dragRect.left"
+                  [style.top.px]="dragRect.top"
+                  [style.width.px]="dragRect.width"
+                  [style.height.px]="dragRect.height"
+                ></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card new-pdf-card">
+          <div class="card-header">
+            <div class="card-title">New PDF preview</div>
+            <button class="btn ghost small" type="button" (click)="renderNewPdf()">Render new PDF</button>
+          </div>
+          <div class="new-pdf-body">
+            <ng-container *ngIf="newPdfUrl; else previewPlaceholder">
+              <iframe [src]="newPdfSafeUrl" title="New PDF preview" class="pdf-preview-frame"></iframe>
+            </ng-container>
+            <ng-template #previewPlaceholder>
+              <div class="new-placeholder">We’ll render the new PDF here with header/footer & body layout.</div>
+            </ng-template>
+          </div>
+        </div>
+
+        <div class="card details-card sidebar-narrow">
+          <div class="card-header sticky-header">
+            <div class="card-title">Form mapping</div>
+            <button class="btn ghost small" type="button" (click)="exportFilledPdf()">Generate PDF with submission JSON</button>
+          </div>
+          <div class="details-body accordion">
+            <div class="accordion-item">
+              <button class="accordion-trigger" type="button" (click)="layoutOpen = !layoutOpen">
+                <span>Layout</span>
+                <span class="caret">{{ layoutOpen ? '▾' : '▸' }}</span>
+              </button>
+              <div class="accordion-panel" *ngIf="layoutOpen">
+                <div class="sandbox-controls column">
+                  <button
+                    class="btn small"
+                    [class.selected-btn]="headerRegion"
+                    [class.capturing]="captureMode === 'header'"
+                    type="button"
+                    (click)="setDefaultHeader()"
+                  >
+                    {{ headerRegion ? 'Header selected' : 'Select header' }}
+                  </button>
+                  <button
+                    class="btn small"
+                    [class.selected-btn]="footerRegion"
+                    [class.capturing]="captureMode === 'footer'"
+                    type="button"
+                    (click)="setDefaultFooter()"
+                  >
+                    {{ footerRegion ? 'Footer selected' : 'Select footer' }}
+                  </button>
+                  <button
+                    class="btn small ghost"
+                    [class.selected-btn]="fullPageSelected"
+                    type="button"
+                    (click)="toggleFullPage()"
+                  >
+                    {{ fullPageSelected ? 'Whole page copied' : 'Copy whole page' }}
+                  </button>
+                </div>
+                <div class="mapping-list">
+                  <div class="row-meta">Header: {{ headerRegion ? ('Page '+headerRegion.page+', '+(headerRegion.height | number:'1.0-0')+'px') : 'Not set' }}</div>
+                  <div class="row-meta">Footer: {{ footerRegion ? ('Page '+footerRegion.page+', '+(footerRegion.height | number:'1.0-0')+'px') : 'Not set' }}</div>
+                  <div class="row-meta">Copy whole page: {{ copyWholeAll ? 'All pages' : (fullPageSelected ? 'Yes' : 'No') }}</div>
+                  <hr />
+                  <div class="row-meta">Sections</div>
+                  <div class="sandbox-controls column">
+                    <button
+                      class="btn small"
+                      [class.capturing]="captureMode === 'repeat'"
+                      type="button"
+                      (click)="captureMode = 'repeat'"
+                    >
+                      Draw repeat block
+                    </button>
+                    <button
+                      class="btn small ghost"
+                      [class.capturing]="captureMode === 'hide'"
+                      type="button"
+                      (click)="captureMode = 'hide'"
+                    >
+                      Draw hide block
+                    </button>
+                  <button
+                    class="btn small ghost"
+                    [class.capturing]="captureMode === 'section'"
+                    type="button"
+                    (click)="captureMode = 'section'"
+                  >
+                    Draw section
+                  </button>
+                  <button
+                    class="btn small ghost"
+                    [class.capturing]="captureMode === 'spacer'"
+                    type="button"
+                    (click)="captureMode = 'spacer'"
+                  >
+                    Draw spacer block
+                  </button>
+                </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="accordion-item">
+              <button class="accordion-trigger" type="button" (click)="mappingOpen = !mappingOpen">
+                <span>Mappings</span>
+                <span class="caret">{{ mappingOpen ? '▾' : '▸' }}</span>
+              </button>
+              <div class="accordion-panel" *ngIf="mappingOpen">
+                <div class="section-title">Smart form fields</div>
+                <div class="custom-select-group">
+                  <div class="col full">
+                    <label class="form-label">Tab</label>
+                    <div class="custom-select" [class.open]="tabDropdownOpen">
+                      <button class="select-trigger" type="button" (click)="toggleTabDropdown()">
+                        {{ selectedTab || 'Select tab' }}
+                      </button>
+                      <div class="options" *ngIf="tabDropdownOpen">
+                        <button
+                          type="button"
+                          *ngFor="let tab of formTabs"
+                          (click)="setTab(tab)"
+                          [class.active]="tab === selectedTab"
+                        >
+                          {{ tab }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col full">
+                    <label class="form-label">Field</label>
+                    <div class="custom-select" [class.open]="fieldDropdownOpen">
+                      <button class="select-trigger" type="button" (click)="toggleFieldDropdown()">
+                        {{ selectedFieldLabel }}
+                      </button>
+                      <div class="options" *ngIf="fieldDropdownOpen">
+                        <button
+                          type="button"
+                          *ngFor="let field of filteredFields"
+                          (click)="selectField(field.selectId)"
+                          [class.active]="field.selectId === selectedFormKey"
+                        >
+                          {{ field.label || field.key }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button class="btn primary full" type="button" (click)="mapSelected()">
+                  Map selected PDF field to form field
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
