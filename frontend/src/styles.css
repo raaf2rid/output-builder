@@ -71,6 +71,33 @@ body {
   justify-self: center;
 }
 
+.topbar-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(160px, 220px));
+  gap: 10px;
+  align-items: end;
+  justify-content: center;
+}
+
+.topbar-selects .select-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.topbar-selects .form-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.topbar-selects .custom-select .select-trigger {
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -1015,5 +1042,15 @@ h1 {
     position: sticky;
     top: 76px;
     z-index: 5;
+  }
+  .topbar {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .actions {
+    justify-self: center;
+  }
+  .topbar-selects {
+    grid-template-columns: 1fr;
   }
 }

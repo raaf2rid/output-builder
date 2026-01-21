@@ -5,7 +5,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { nanoid } = require('nanoid');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -13,7 +13,8 @@ const PORT = process.env.PORT || 3000;
 const ROOT_DIR = __dirname;
 const PUBLIC_ROOT = path.join(ROOT_DIR, 'public');
 const ANGULAR_DIR = path.join(PUBLIC_ROOT, 'browser');
-const UPLOAD_DIR = path.join(ROOT_DIR, 'uploads');
+const UPLOAD_BASE = process.env.VERCEL ? path.join('/tmp') : ROOT_DIR;
+const UPLOAD_DIR = path.join(UPLOAD_BASE, 'uploads');
 const CONVERTED_DIR = path.join(UPLOAD_DIR, 'converted');
 
 // Ensure required directories exist
@@ -25,7 +26,8 @@ const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname) || '.pdf';
-    cb(null, `${Date.now()}-${nanoid(6)}${ext}`);
+    const suffix = crypto.randomBytes(3).toString('hex');
+    cb(null, `${Date.now()}-${suffix}${ext}`);
   },
 });
 
@@ -78,6 +80,10 @@ app.use((err, _req, res, _next) => {
   res.status(400).json({ error: err.message || 'Upload failed.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`PDF Inspect running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`PDF Inspect running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

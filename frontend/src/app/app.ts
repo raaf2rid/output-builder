@@ -20,7 +20,6 @@ import {
   type PDFDocumentProxy,
   type PDFPageProxy,
 } from 'pdfjs-dist';
-import { firstValueFrom } from 'rxjs';
 
 const SAMPLE_URL =
   '/uploads/Subscription%20Agreement%20-%20US%20Subcription%20ANALYSIS%20-%20English.pdf';
@@ -96,6 +95,19 @@ interface Suggestion {
   kind: 'line' | 'checkbox' | 'cell';
 }
 
+interface SubmissionPreset {
+  id: string;
+  label: string;
+  url: string;
+}
+
+interface FormPreset {
+  id: string;
+  label: string;
+  formUrl: string;
+  submissions: SubmissionPreset[];
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -148,6 +160,8 @@ export class App implements AfterViewInit, OnDestroy {
   tabDropdownOpen = false;
   fieldDropdownOpen = false;
   pageDropdownOpen = false;
+  formDropdownOpen = false;
+  submissionDropdownOpen = false;
   newPdfUrl: string | null = null;
   newPdfSafeUrl: SafeResourceUrl | null = null;
   toastMessage: string | null = null;
@@ -163,6 +177,44 @@ export class App implements AfterViewInit, OnDestroy {
   sectionDragType: 'move' | 'resize-top' | 'resize-bottom' | null = null;
   sectionDragStartY = 0;
   sectionDragStartBox: { y: number; height: number } | null = null;
+  formOptions: FormPreset[] = [
+    {
+      id: 'msig-europe-v1',
+      label: 'MSIG Europe v1',
+      formUrl: DEFAULT_FORM_URL,
+      submissions: [
+        { id: 'submission-a', label: 'Submission A', url: '/formio/submission.json' },
+        { id: 'submission-b', label: 'Submission B', url: '/formio/submission.json' },
+      ],
+    },
+    {
+      id: 'global-fund-v2',
+      label: 'Global Fund v2',
+      formUrl: DEFAULT_FORM_URL,
+      submissions: [
+        { id: 'submission-c', label: 'Submission C', url: '/formio/submission.json' },
+      ],
+    },
+    {
+      id: 'meshid-demo',
+      label: 'Mesh ID demo',
+      formUrl: DEFAULT_FORM_URL,
+      submissions: [
+        { id: 'submission-demo', label: 'Submission demo', url: '/formio/submission.json' },
+      ],
+    },
+  ];
+  submissionOptions: SubmissionPreset[] = [];
+  selectedForm: FormPreset | null = null;
+  selectedSubmission: SubmissionPreset | null = null;
+
+  get selectedFormLabel(): string {
+    return this.selectedForm?.label || 'Select form';
+  }
+
+  get selectedSubmissionLabel(): string {
+    return this.selectedSubmission?.label || 'Select submission';
+  }
 
   get currentSections(): SandboxSection[] {
     return this.sandboxSections.filter((s) => s.page === this.pageNumber);
@@ -234,7 +286,7 @@ export class App implements AfterViewInit, OnDestroy {
       void this.renderPage();
     });
     this.resizeObserver.observe(this.canvasShellRef.nativeElement);
-    this.loadDefaultForm();
+    this.initializeFormSelections();
     this.loadLayoutState();
     this.loadPdf(SAMPLE_URL);
     this.scheduleRerender();
@@ -429,6 +481,8 @@ export class App implements AfterViewInit, OnDestroy {
       this.tabDropdownOpen = false;
       this.fieldDropdownOpen = false;
       this.pageDropdownOpen = false;
+      this.formDropdownOpen = false;
+      this.submissionDropdownOpen = false;
     }
   }
 
@@ -680,13 +734,13 @@ export class App implements AfterViewInit, OnDestroy {
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const res = await firstValueFrom(
-        this.http.post<{ url: string }>(
+      const res = await this.http
+        .post<{ url: string }>(
           '/api/upload',
           formData,
           { responseType: 'json' }
         )
-      );
+        .toPromise();
       if (res?.url) {
         await this.loadPdf(res.url);
       }
@@ -703,9 +757,9 @@ export class App implements AfterViewInit, OnDestroy {
     if (input) input.value = '';
   }
 
-  async loadDefaultForm(): Promise<void> {
+  private async loadFormDefinition(url: string): Promise<void> {
     try {
-      const formJson = await firstValueFrom(this.http.get<any>(DEFAULT_FORM_URL));
+      const formJson = await this.http.get<any>(url).toPromise();
       if (formJson?.components) {
         this.formFields = this.flattenForm(formJson.components, [], 'All');
         const tabs = new Set(this.formFields.map((f) => f.tab || 'All').filter(Boolean));
@@ -726,9 +780,11 @@ export class App implements AfterViewInit, OnDestroy {
     } catch (err) {
       console.warn('Failed to load form definition', err);
     }
+  }
 
+  private async loadSubmission(url: string): Promise<void> {
     try {
-      const submissionJson = await firstValueFrom(this.http.get<any>('/formio/submission.json'));
+      const submissionJson = await this.http.get<any>(url).toPromise();
       if (submissionJson) {
         this.submission = submissionJson.data || submissionJson;
         const map = this.flattenSubmission(this.submission);
@@ -738,6 +794,20 @@ export class App implements AfterViewInit, OnDestroy {
       console.warn('Failed to load submission', err);
     }
     this.cdr.detectChanges();
+  }
+
+  private initializeFormSelections(): void {
+    const [firstForm] = this.formOptions;
+    if (!firstForm) return;
+    this.selectedForm = firstForm;
+    this.submissionOptions = firstForm.submissions;
+    this.selectedSubmission = this.submissionOptions[0] || null;
+    this.formDropdownOpen = false;
+    this.submissionDropdownOpen = false;
+    void this.loadFormDefinition(firstForm.formUrl);
+    if (this.selectedSubmission) {
+      void this.loadSubmission(this.selectedSubmission.url);
+    }
   }
 
   setTab(tab: string): void {
@@ -765,6 +835,43 @@ export class App implements AfterViewInit, OnDestroy {
   toggleFieldDropdown(): void {
     this.fieldDropdownOpen = !this.fieldDropdownOpen;
     if (this.fieldDropdownOpen) this.tabDropdownOpen = false;
+  }
+
+  toggleFormDropdown(): void {
+    this.formDropdownOpen = !this.formDropdownOpen;
+    if (this.formDropdownOpen) {
+      this.submissionDropdownOpen = false;
+      this.tabDropdownOpen = false;
+      this.fieldDropdownOpen = false;
+      this.pageDropdownOpen = false;
+    }
+  }
+
+  toggleSubmissionDropdown(): void {
+    this.submissionDropdownOpen = !this.submissionDropdownOpen;
+    if (this.submissionDropdownOpen) {
+      this.formDropdownOpen = false;
+      this.tabDropdownOpen = false;
+      this.fieldDropdownOpen = false;
+      this.pageDropdownOpen = false;
+    }
+  }
+
+  selectForm(value: FormPreset): void {
+    this.selectedForm = value;
+    this.submissionOptions = value.submissions;
+    this.selectedSubmission = this.submissionOptions[0] || null;
+    this.formDropdownOpen = false;
+    void this.loadFormDefinition(value.formUrl);
+    if (this.selectedSubmission) {
+      void this.loadSubmission(this.selectedSubmission.url);
+    }
+  }
+
+  selectSubmission(value: SubmissionPreset): void {
+    this.selectedSubmission = value;
+    this.submissionDropdownOpen = false;
+    void this.loadSubmission(value.url);
   }
 
   togglePageDropdown(): void {

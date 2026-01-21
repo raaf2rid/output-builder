@@ -6,8 +6,42 @@
       alt="Mesh ID logo"
     />
     <div class="titles center">
-      <div class="eyebrow">DOCUMENT BUILDER</div>
-      <div class="title">Create output document</div>
+      <div class="topbar-selects">
+        <div class="select-stack">
+          <div class="custom-select" [class.open]="formDropdownOpen">
+            <button class="select-trigger" type="button" (click)="toggleFormDropdown()">
+              {{ selectedFormLabel }}
+            </button>
+            <div class="options" *ngIf="formDropdownOpen">
+              <button
+                type="button"
+                *ngFor="let form of formOptions"
+                (click)="selectForm(form)"
+                [class.active]="form.id === selectedForm?.id"
+              >
+                {{ form.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="select-stack">
+          <div class="custom-select" [class.open]="submissionDropdownOpen">
+            <button class="select-trigger" type="button" (click)="toggleSubmissionDropdown()">
+              {{ selectedSubmissionLabel }}
+            </button>
+            <div class="options" *ngIf="submissionDropdownOpen">
+              <button
+                type="button"
+                *ngFor="let submission of submissionOptions"
+                (click)="selectSubmission(submission)"
+                [class.active]="submission.id === selectedSubmission?.id"
+              >
+                {{ submission.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="actions">
       <label class="btn primary">
